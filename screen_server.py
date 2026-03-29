@@ -9,6 +9,13 @@ import zlib
 import struct
 from mss import mss
 import time
+from PIL import ImageGrab, ImageDraw
+import numpy as np
+import win32gui
+import win32ui
+import win32con
+import win32api
+import ctypes
 
 class ScreenServer:
     def __init__(self, host='0.0.0.0', port=5555, fps=20):
@@ -67,55 +74,73 @@ class ScreenServer:
         Args:
             client_socket: Connected client socket
         """
-        with mss() as sct:
-            # Get the primary monitor
-            monitor = sct.monitors[1]
+        frame_count = 0
+        start_time = time.time()
+        
+        # Set process DPI aware for accurate cursor positioning
+        try:
+            ctypes.windll.shcore.SetProcessDpiAwareness(2)  # PROCESS_PER_MONITOR_DPI_AWARE
+        except Exception:
+            pass
+        
+        while True:
+            loop_start = time.time()
             
-            frame_count = 0
-            start_time = time.time()
+            # Capture screen
+            screenshot = ImageGrab.grab(all_screens=False)
             
-            while True:
-                loop_start = time.time()
+            # Get cursor position and draw it
+            try:
+                cursor_pos = win32gui.GetCursorPos()
                 
-                # Capture screen
-                screenshot = sct.grab(monitor)
-                
-                # Convert to bytes
-                img_bytes = screenshot.rgb
-                width = screenshot.width
-                height = screenshot.height
-                
-                # Create frame data
-                frame_data = {
-                    'width': width,
-                    'height': height,
-                    'data': img_bytes
-                }
-                
-                # Serialize and compress
-                serialized = pickle.dumps(frame_data)
-                compressed = zlib.compress(serialized, level=1)
-                
-                # Send size header (4 bytes) followed by data
-                size = len(compressed)
-                try:
-                    client_socket.sendall(struct.pack("!I", size) + compressed)
-                except (BrokenPipeError, ConnectionResetError):
-                    print("[!] Client disconnected")
-                    break
-                
-                # Stats
-                frame_count += 1
-                if frame_count % 100 == 0:
-                    elapsed = time.time() - start_time
-                    actual_fps = frame_count / elapsed
-                    print(f"[*] Frames sent: {frame_count}, Actual FPS: {actual_fps:.2f}, Size: {size/1024:.1f} KB")
-                
-                # Maintain frame rate
-                elapsed = time.time() - loop_start
-                sleep_time = self.frame_delay - elapsed
-                if sleep_time > 0:
-                    time.sleep(sleep_time)
+                # Draw cursor on screenshot (cursor_pos is already in the same coordinate space as screenshot)
+                draw = ImageDraw.Draw(screenshot)
+                cursor_size = 16  # Standard cursor size
+                draw.ellipse(
+                    [cursor_pos[0] - cursor_size//2, cursor_pos[1] - cursor_size//2,
+                     cursor_pos[0] + cursor_size//2, cursor_pos[1] + cursor_size//2],
+                    fill=(255, 255, 255), outline=(0, 0, 0), width=2
+                )
+            except Exception:
+                pass  # If cursor capture fails, just send without cursor
+            
+            # Convert PIL image to RGB bytes
+            img_array = np.array(screenshot)
+            width = screenshot.width
+            height = screenshot.height
+            img_bytes = img_array.tobytes()
+            
+            # Create frame data
+            frame_data = {
+                'width': width,
+                'height': height,
+                'data': img_bytes
+            }
+            
+            # Serialize and compress
+            serialized = pickle.dumps(frame_data)
+            compressed = zlib.compress(serialized, level=1)
+            
+            # Send size header (4 bytes) followed by data
+            size = len(compressed)
+            try:
+                client_socket.sendall(struct.pack("!I", size) + compressed)
+            except (BrokenPipeError, ConnectionResetError):
+                print("[!] Client disconnected")
+                break
+            
+            # Stats
+            frame_count += 1
+            if frame_count % 100 == 0:
+                elapsed = time.time() - start_time
+                actual_fps = frame_count / elapsed
+                print(f"[*] Frames sent: {frame_count}, Actual FPS: {actual_fps:.2f}, Size: {size/1024:.1f} KB")
+            
+            # Maintain frame rate
+            elapsed = time.time() - loop_start
+            sleep_time = self.frame_delay - elapsed
+            if sleep_time > 0:
+                time.sleep(sleep_time)
 
 
 if __name__ == "__main__":
