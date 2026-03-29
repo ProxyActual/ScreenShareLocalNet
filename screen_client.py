@@ -96,9 +96,14 @@ class ScreenClient:
                 # Display the frame
                 cv2.imshow('Screen Stream', img)
                 
-                # Check for quit key
+                # Check for quit key or window close
                 if cv2.waitKey(1) & 0xFF == ord('q'):
                     print("[!] Quit key pressed")
+                    break
+                
+                # Check if window was closed by user
+                if cv2.getWindowProperty('Screen Stream', cv2.WND_PROP_VISIBLE) < 1:
+                    print("[!] Window closed by user")
                     break
                 
                 frame_count += 1

@@ -37,20 +37,26 @@ class ScreenServer:
         
         print(f"[*] Server listening on {self.host}:{self.port}")
         print(f"[*] Streaming at {self.fps} FPS")
-        print("[*] Waiting for client connection...")
-        
-        # Accept client connection
-        client_socket, address = server_socket.accept()
-        print(f"[+] Client connected from {address}")
         
         try:
-            self.stream_screen(client_socket)
+            while True:
+                print("[*] Waiting for client connection...")
+                
+                # Accept client connection
+                client_socket, address = server_socket.accept()
+                print(f"[+] Client connected from {address}")
+                
+                try:
+                    self.stream_screen(client_socket)
+                except Exception as e:
+                    print(f"[!] Error during streaming: {e}")
+                finally:
+                    client_socket.close()
+                    print("[*] Client connection closed")
+                    
         except KeyboardInterrupt:
-            print("\n[!] Streaming stopped by user")
-        except Exception as e:
-            print(f"[!] Error: {e}")
+            print("\n[!] Server stopped by user")
         finally:
-            client_socket.close()
             server_socket.close()
             print("[*] Server closed")
     
