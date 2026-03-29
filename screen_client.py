@@ -56,6 +56,9 @@ class ScreenClient:
         Args:
             client_socket: Connected socket to the server
         """
+        # Create a resizable window
+        cv2.namedWindow('Screen Stream', cv2.WINDOW_NORMAL)
+        
         frame_count = 0
         
         while True:
